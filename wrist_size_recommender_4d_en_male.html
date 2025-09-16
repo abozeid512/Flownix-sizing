@@ -1,0 +1,353 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Medical Wrist Sizing (4 measurements)</title>
+<style>
+  :root { --pad: 14px; --radius: 12px; }
+  body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, Tahoma, Arial, "Noto Sans";
+         max-width: 880px; margin: 24px auto; padding: 0 12px; line-height: 1.6; }
+  h1 { font-size: 22px; margin: 0 0 6px; }
+  .muted { opacity:.8; font-size: 14px; }
+  .card { border:1px solid #e6e6e6; border-radius: var(--radius); padding: var(--pad); background:#fff; }
+  .grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(180px,1fr)); gap: 10px; }
+  label { display:block; font-size:14px; margin-bottom:6px; }
+  input, select, button { width: 100%; padding: 10px; border:1px solid #ddd; border-radius:8px; font-size:15px; }
+  button.primary { cursor:pointer; }
+  .result { margin-top: 14px; }
+  .ok { border-color:#d9f0d9; background:#f6fff6; }
+  .warn { border-color:#fff4cc; background:#fffdf4; }
+  .err { border-color:#ffd6d6; background:#fff6f6; }
+  table { border-collapse: collapse; width:100%; font-size: 14px; }
+  th, td { border:1px solid #eee; padding:6px 8px; text-align:center; }
+  details { margin-top: 12px; }
+  .row { margin: 10px 0; }
+  .badges span { display:inline-block; padding:3px 8px; border:1px solid #eee; border-radius:999px; margin: 0 0 0 6px; font-size:13px; }
+  .stack { display:flex; flex-direction:column; gap:10px; }
+  .flex { display:flex; gap:10px; align-items:center; }
+</style>
+</head>
+<body>
+  <h1>Wrist Size Recommender (4 measurements) — Medical product</h1>
+  <p class="muted">Enter four measurements (mm). You can customize labels, weights, and ranges in the code section below.</p>
+
+  <div class="card stack">
+    <div class="grid">
+      <div>
+        <label id="l_m1">Measurement 1</label>
+        <input id="m1" type="number" min="0" step="0.1" inputmode="decimal" placeholder="e.g., 165.0">
+      </div>
+      <div>
+        <label id="l_m2">Measurement 2</label>
+        <input id="m2" type="number" min="0" step="0.1" inputmode="decimal" placeholder="e.g., 52.0">
+      </div>
+      <div>
+        <label id="l_m3">Measurement 3</label>
+        <input id="m3" type="number" min="0" step="0.1" inputmode="decimal" placeholder="e.g., 7.2">
+      </div>
+      <div>
+        <label id="l_m4">Measurement 4</label>
+        <input id="m4" type="number" min="0" step="0.1" inputmode="decimal" placeholder="e.g., 20.0">
+      </div>
+    </div>
+
+    <div class="grid">
+      <div>
+        <label>Fit preference</label>
+        <select id="fit">
+          <option value="normal" selected>Normal</option>
+          <option value="loose">Slightly loose</option>
+          <option value="tight">Slightly tight</option>
+        </select>
+      </div>
+      <div>
+        <label>Input unit</label>
+        <select id="unit">
+          <option value="mm" selected>Millimeter (mm)</option>
+          <option value="cm">Centimeter (cm)</option>
+        </select>
+      </div>
+      <div>
+        <label>Borderline window</label>
+        <select id="border">
+          <option value="2">±2 mm (recommended)</option>
+          <option value="1">±1 mm</option>
+          <option value="3">±3 mm</option>
+          <option value="0">Off</option>
+        </select>
+      </div>
+    </div>
+
+    <button id="go" class="primary">Recommend size</button>
+    <div id="out" class="result" style="display:none;"></div>
+  </div>
+
+  <details>
+    <summary>Size ranges table</summary>
+    <div class="row">
+      <div class="badges">
+        <span id="b_m1">Measurement 1</span>
+        <span id="b_m2">Measurement 2</span>
+        <span id="b_m3">Measurement 3</span>
+        <span id="b_m4">Measurement 4</span>
+      </div>
+    </div>
+    <div class="row">
+      <table id="tbl"></table>
+    </div>
+  </details>
+
+<script>
+// ===== Config =====
+
+const LABELS = {
+  m1: "Proximal forearm diameter (mm)",
+  m2: "Forearm length (mm)",
+  m3: "Distal forearm diameter (mm)",
+  m4: "Hand length to fingertips (mm)"
+};
+
+const WEIGHTS = { m1: 0.5, m2: 0.2, m3: 0.2, m4: 0.1 };
+const FIT_OFFSETS = { normal: 0, loose: +2, tight: -2 };
+const SIZES = [
+  {
+    "code": "S1",
+    "ranges": {
+      "m1": {
+        "min": null,
+        "max": null,
+        "ideal": null
+      },
+      "m2": {
+        "min": null,
+        "max": null,
+        "ideal": null
+      },
+      "m3": {
+        "min": null,
+        "max": null,
+        "ideal": null
+      },
+      "m4": {
+        "min": null,
+        "max": null,
+        "ideal": null
+      }
+    }
+  },
+  {
+    "code": "S2",
+    "ranges": {
+      "m1": {
+        "min": null,
+        "max": null,
+        "ideal": null
+      },
+      "m2": {
+        "min": null,
+        "max": null,
+        "ideal": null
+      },
+      "m3": {
+        "min": null,
+        "max": null,
+        "ideal": null
+      },
+      "m4": {
+        "min": null,
+        "max": null,
+        "ideal": null
+      }
+    }
+  },
+  {
+    "code": "S3",
+    "ranges": {
+      "m1": {
+        "min": null,
+        "max": null,
+        "ideal": 1.0
+      },
+      "m2": {
+        "min": null,
+        "max": null,
+        "ideal": null
+      },
+      "m3": {
+        "min": null,
+        "max": null,
+        "ideal": null
+      },
+      "m4": {
+        "min": null,
+        "max": null,
+        "ideal": null
+      }
+    }
+  },
+  {
+    "code": "S4",
+    "ranges": {
+      "m1": {
+        "min": null,
+        "max": null,
+        "ideal": 2.0
+      },
+      "m2": {
+        "min": null,
+        "max": null,
+        "ideal": null
+      },
+      "m3": {
+        "min": null,
+        "max": null,
+        "ideal": null
+      },
+      "m4": {
+        "min": null,
+        "max": null,
+        "ideal": null
+      }
+    }
+  },
+  {
+    "code": "S5",
+    "ranges": {
+      "m1": {
+        "min": null,
+        "max": null,
+        "ideal": 3.0
+      },
+      "m2": {
+        "min": null,
+        "max": null,
+        "ideal": null
+      },
+      "m3": {
+        "min": null,
+        "max": null,
+        "ideal": null
+      },
+      "m4": {
+        "min": null,
+        "max": null,
+        "ideal": null
+      }
+    }
+  }
+];
+
+// ===== Logic =====
+function toMM(v, unit){ return unit === "cm" ? v * 10 : v; }
+function scoreOne(v, min, max, ideal){
+  if (v>=min && v<=max) {
+    const mid = ideal ?? (min+max)/2;
+    const span = (max-min)/2 || 1;
+    const d = Math.abs(v - mid);
+    return Math.max(0, 1 - d/span);
+  } else {
+    const dist = v < min ? (min - v) : (v - max);
+    return Math.max(0, 1 - dist/5);
+  }
+}
+function recommend(inputs, unit, fit, borderMM){
+  const valsMM = {
+    m1: toMM(inputs.m1, unit) + (FIT_OFFSETS[fit]||0),
+    m2: toMM(inputs.m2, unit),
+    m3: toMM(inputs.m3, unit) + (FIT_OFFSETS[fit]||0),
+    m4: toMM(inputs.m4, unit),
+  };
+  const scored = SIZES.map(s => {
+    let insideAll = true;
+    let total = 0, wsum = 0;
+    for (const k of ["m1","m2","m3","m4"]){
+      const r = s.ranges[k];
+      const sc = scoreOne(valsMM[k], r.min, r.max, r.ideal);
+      total += sc * (WEIGHTS[k]||0);
+      wsum += (WEIGHTS[k]||0);
+      if (!(valsMM[k] >= r.min && valsMM[k] <= r.max)) insideAll = false;
+    }
+    const norm = wsum ? total/wsum : 0;
+    return {code: s.code, score: Number(norm.toFixed(3)), ranges: s.ranges, insideAll};
+  }).sort((a,b)=> b.score - a.score);
+
+  const top = scored[0];
+  let borderlineWith = null;
+  if (borderMM > 0) {
+    const idxTop = SIZES.findIndex(x=>x.code===top.code);
+    const neighbors = [SIZES[idxTop-1], SIZES[idxTop+1]].filter(Boolean);
+    for (const nb of neighbors){
+      let near = false;
+      for (const k of ["m1","m2","m3","m4"]){
+        const rT = SIZES[idxTop].ranges[k];
+        const rN = nb.ranges[k];
+        const v = valsMM[k];
+        if (Math.abs(v - rT.min) <= borderMM || Math.abs(v - rT.max) <= borderMM ||
+            Math.abs(v - rN.min) <= borderMM || Math.abs(v - rN.max) <= borderMM) {
+          near = true; break;
+        }
+      }
+      if (near) { borderlineWith = nb.code; break; }
+    }
+  }
+  const anyAllInside = scored.find(s=>s.insideAll);
+  return {valsMM, scored, top, borderlineWith, anyAllInside};
+}
+// ===== UI =====
+function renderLabels(){
+  document.getElementById("l_m1").textContent = LABELS.m1;
+  document.getElementById("l_m2").textContent = LABELS.m2;
+  document.getElementById("l_m3").textContent = LABELS.m3;
+  document.getElementById("l_m4").textContent = LABELS.m4;
+  document.getElementById("b_m1").textContent = LABELS.m1;
+  document.getElementById("b_m2").textContent = LABELS.m2;
+  document.getElementById("b_m3").textContent = LABELS.m3;
+  document.getElementById("b_m4").textContent = LABELS.m4;
+}
+function renderTable(){
+  const head = "<tr><th>Code</th><th>"+LABELS.m1+"</th><th>"+LABELS.m2+"</th><th>"+LABELS.m3+"</th><th>"+LABELS.m4+"</th></tr>";
+  const rows = SIZES.map(s => {
+    const r = s.ranges;
+    function cell(a){ return `${a.min}–${a.max}${a.ideal!=null?` (ideal ${a.ideal})`:""}`; }
+    return `<tr><td>${s.code}</td><td>${cell(r.m1)}</td><td>${cell(r.m2)}</td><td>${cell(r.m3)}</td><td>${cell(r.m4)}</td></tr>`;
+  }).join("");
+  document.getElementById("tbl").innerHTML = head + rows;
+}
+function showResult(res){
+  const out = document.getElementById("out");
+  out.style.display = "block";
+  const top = res.top;
+  const borderNote = res.borderlineWith ? `<div>Borderline between <b>${top.code}</b> and <b>${res.borderlineWith}</b> — try fit preference or re-check measurements.</div>` : "";
+  const ranked = res.scored.slice(0,3).map(s=>`${s.code} (score ${s.score})`).join(", ");
+  const insideText = res.anyAllInside ? "All measurements fall within at least one size." : "Some measurements are outside all ranges — pick the nearest and consider re-measuring.";
+  out.className = `result card ${res.anyAllInside? "ok":"warn"}`;
+  out.innerHTML = `<div><b>Recommended: ${top.code}</b></div>
+  <div class="muted">${insideText}</div>
+  ${borderNote}
+  <hr>
+  <div><b>Top 3:</b> ${ranked}</div>`;
+}
+document.getElementById("go").addEventListener("click", ()=>{
+  const unit = document.getElementById("unit").value;
+  const fit  = document.getElementById("fit").value;
+  const border = parseFloat(document.getElementById("border").value);
+  const m1 = parseFloat(document.getElementById("m1").value);
+  const m2 = parseFloat(document.getElementById("m2").value);
+  const m3 = parseFloat(document.getElementById("m3").value);
+  const m4 = parseFloat(document.getElementById("m4").value);
+  if([m1,m2,m3,m4].some(x=>isNaN(x))){
+    const out = document.getElementById("out");
+    out.style.display="block";
+    out.className = "result card err";
+    out.innerHTML = "Please enter all four measurements.";
+    return;
+  }
+  const res = recommend({m1,m2,m3,m4}, unit, fit, border);
+  showResult(res);
+});
+renderLabels();
+renderTable();
+</script>
+</body>
+</html>
